@@ -1,0 +1,29 @@
+@import '@fontsource-variable/plus-jakarta-sans';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html, body, #root { height: 100%; }
+body { @apply bg-ink text-zinc-100 font-sans antialiased; }
+* { scrollbar-width: thin; scrollbar-color: #33333a transparent; }
+:focus-visible { outline: 2px solid #e6f53c; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@layer components {
+  .field { @apply w-full rounded-xl border border-line bg-panel2 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 transition focus:border-lime/70 focus:outline-none focus:ring-2 focus:ring-lime/20 disabled:opacity-50; }
+  .label { @apply mb-1.5 block text-sm text-mute; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-lime text-lime-ink hover:bg-lime-dim; }
+  .btn-ghost { @apply btn border border-line bg-panel2 text-zinc-200 hover:border-zinc-600; }
+  .btn-danger { @apply btn border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20; }
+  .card { @apply rounded-2xl border border-line bg-panel; }
+  .chip { @apply inline-flex items-center rounded-full border border-line px-2.5 py-0.5 text-xs text-mute; }
+}
+@media print {
+  body { background: #fff !important; color: #000 !important; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  .qr-card { break-inside: avoid; border: 1px solid #000 !important; color: #000 !important; background: #fff !important; }
+}
+.print-only { display: none; }
