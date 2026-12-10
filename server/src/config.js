@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isProd = process.env.NODE_ENV === 'production';
 
+if ((isProd || process.env.VERCEL) && !process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL must be set when deploying QR MENU PRO.');
+}
+
 export const config = {
   isProd,
   port: Number(process.env.PORT || 4000),

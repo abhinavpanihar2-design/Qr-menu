@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { migrate } from './migrate.js';
-import { HttpError } from './util.js';
+import { HttpError, wrap } from './util.js';
 import { router as authRouter } from './routes/auth.js';
 import { router as subRouter, webhookRouter } from './routes/subscription.js';
 import { router as restaurantRouter } from './routes/restaurant.js';
@@ -50,7 +50,7 @@ export function createApp() {
     app.use('/uploads', express.static(config.uploadDir, { maxAge: '7d', index: false, dotfiles: 'deny' }));
   }
 
-  app.get('/api/health', async (_req, res) => { await pool.query('SELECT 1'); res.json({ ok: true }); });
+  app.get('/api/health', wrap(async (_req, res) => { await pool.query('SELECT 1'); res.json({ ok: true }); }));
   app.use('/api/auth', authRouter);
   app.use('/api/subscription', subRouter);
   app.use('/api/restaurant', restaurantRouter);
