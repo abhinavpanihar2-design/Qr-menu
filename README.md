@@ -65,6 +65,14 @@ $env:NODE_ENV="production"; npm start
 ```
 The Express server serves `client/dist` and the API on one port (`PORT`). Put it behind HTTPS (Caddy, nginx, Cloudflare, or a host like Render/Railway/a VPS). Set `NODE_ENV=production`, a strong `JWT_SECRET`, `CLIENT_URL`/`PUBLIC_APP_URL` to your https domain, and Razorpay keys. Dev payments are impossible in production. Back up PostgreSQL and the `server/uploads` folder (uploaded images/models live there; use object storage on hosts with ephemeral disks).
 
+## Vercel deployment
+
+The repository-root `vercel.json` deploys the Vite frontend and the Express API together. Set the Vercel project's Root Directory to the repository root, not `client` or `server`, so the build can access both packages and `api/index.mjs`. Configure the Neon `DATABASE_URL`, a strong `JWT_SECRET` (at least 16 characters), `CLIENT_URL` and `PUBLIC_APP_URL` for the deployed domain, and the Razorpay credentials when payments are enabled.
+
+Apply the SQL migrations once as a separate, controlled deployment step against the intended database before routing traffic to a new release. The Vercel API handler never runs migrations during requests. Back up the database before applying migrations. The migration runner serializes concurrent runs and rolls back on failure.
+
+Vercel's filesystem is not persistent: media API requests return 503 and `/uploads` is not served by Express there. Image uploads, Image Studio, and GLB uploads require persistent media storage before they can work on Vercel. Local and single-server deployments retain filesystem uploads.
+
 ## 3D models
 - **Built-in burger:** modular, procedurally generated Three.js geometry (each ingredient = its own mesh; extras add layers; reordering ingredients reorders the stack). No external asset or licence involved.
 - **Your own GLB:** Menu item → 3D model → **GLB**. The server validates the glTF-binary header, version, length and that it is self-contained. Then use the pencil on each ingredient to map it to mesh names found in the file. Mapped meshes show/hide with the ingredient; unmapped meshes always show.

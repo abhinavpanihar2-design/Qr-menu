@@ -2,10 +2,11 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
-import { one, q } from '../db.js';
+import { one, q, tx } from '../db.js';
 import { signToken, auth, getActiveSubscription } from '../auth.js';
 import { wrap, parse, z, HttpError } from '../util.js';
 import { config } from '../config.js';
+import { resetEmailConfigured, sendResetEmail } from '../reset-email.js';
 
 export const router = Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isProd ? 20 : 200, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Try again in a few minutes.' } });
@@ -61,26 +62,35 @@ router.put('/password', auth, limiter, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Password reset. No email provider is bundled: the reset link is printed in the server console.
-// Wire sendResetEmail() to your provider (SES, Resend, SendGrid...) before going live.
 router.post('/forgot', limiter, wrap(async (req, res) => {
-  const { email } = parse(z.object({ email: z.string().trim().email() }), req.body);
+  const { email } = parse(z.object({ email: z.string().trim().email().max(120) }), req.body);
+  if (!resetEmailConfigured()) throw new HttpError(503, 'Password reset email is not configured.');
   const u = await one('SELECT id FROM users WHERE lower(email)=lower($1)', [email]);
   if (u) {
     const token = crypto.randomBytes(24).toString('hex');
     const hash = crypto.createHash('sha256').update(token).digest('hex');
     await q(`INSERT INTO password_resets(user_id,token_hash,expires_at) VALUES ($1,$2, now() + interval '30 minutes')`, [u.id, hash]);
-    console.log(`[password-reset] ${config.clientUrl}/reset?token=${token}   (email delivery is not configured)`);
+    try {
+      await sendResetEmail(email, token);
+    } catch (error) {
+      await q('DELETE FROM password_resets WHERE token_hash=$1', [hash]);
+      console.error('Password reset delivery failed.');
+    }
   }
-  res.json({ ok: true, message: 'If that email is registered, a reset link has been sent.' });
+  res.json({ ok: true, message: 'If that email is registered, a reset link has been requested.' });
 }));
 
 router.post('/reset', limiter, wrap(async (req, res) => {
-  const d = parse(z.object({ token: z.string().min(10), newPassword: password }), req.body);
+  const d = parse(z.object({ token: z.string().regex(/^[a-f0-9]{48}$/), newPassword: password }), req.body);
   const hash = crypto.createHash('sha256').update(d.token).digest('hex');
-  const r = await one(`SELECT id, user_id FROM password_resets WHERE token_hash=$1 AND used=false AND expires_at>now()`, [hash]);
-  if (!r) throw new HttpError(400, 'This reset link is invalid or has expired');
-  await q('UPDATE users SET password_hash=$1 WHERE id=$2', [await bcrypt.hash(d.newPassword, 11), r.user_id]);
-  await q('UPDATE password_resets SET used=true WHERE id=$1', [r.id]);
+  const passwordHash = await bcrypt.hash(d.newPassword, 11);
+  await tx(async (client) => {
+    const user = (await client.query(`SELECT id FROM users WHERE id=(SELECT user_id FROM password_resets WHERE token_hash=$1 AND used=false AND expires_at>now()) FOR UPDATE`, [hash])).rows[0];
+    if (!user) throw new HttpError(400, 'This reset link is invalid or has expired');
+    const reset = (await client.query(`UPDATE password_resets SET used=true WHERE token_hash=$1 AND user_id=$2 AND used=false AND expires_at>now() RETURNING id`, [hash, user.id])).rows[0];
+    if (!reset) throw new HttpError(400, 'This reset link is invalid or has expired');
+    await client.query('UPDATE users SET password_hash=$1 WHERE id=$2', [passwordHash, user.id]);
+    await client.query('UPDATE password_resets SET used=true WHERE user_id=$1 AND used=false', [user.id]);
+  });
   res.json({ ok: true });
 }));

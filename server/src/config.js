@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isProd = process.env.NODE_ENV === 'production';
 
+if ((isProd || process.env.VERCEL) && !process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL must be set when deploying QR MENU PRO.');
+}
+
 export const config = {
   isProd,
   port: Number(process.env.PORT || 4000),
@@ -12,6 +16,9 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET || '',
   clientUrl: (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, ''),
   publicAppUrl: (process.env.PUBLIC_APP_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, ''),
+  resetAppUrl: (process.env.PUBLIC_APP_URL || process.env.CLIENT_URL || '').replace(/\/$/, ''),
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  resendEmailDomain: process.env.RESEND_EMAIL_DOMAIN || '',
   uploadDir: path.resolve(root, process.env.UPLOAD_DIR || 'uploads'),
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',

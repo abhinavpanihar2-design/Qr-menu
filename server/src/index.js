@@ -4,10 +4,11 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { migrate } from './migrate.js';
-import { HttpError } from './util.js';
+import { HttpError, wrap } from './util.js';
 import { router as authRouter } from './routes/auth.js';
 import { router as subRouter, webhookRouter } from './routes/subscription.js';
 import { router as restaurantRouter } from './routes/restaurant.js';
@@ -44,14 +45,20 @@ export function createApp() {
   app.use('/api', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false }));
   app.use('/api/public', rateLimit({ windowMs: 60_000, limit: config.isProd ? 60 : 600, standardHeaders: true, legacyHeaders: false }));
 
-  fs.mkdirSync(config.uploadDir, { recursive: true });
-  app.use('/uploads', express.static(config.uploadDir, { maxAge: '7d', index: false, dotfiles: 'deny' }));
+  if (!process.env.VERCEL) {
+    fs.mkdirSync(config.uploadDir, { recursive: true });
+    app.use('/uploads', express.static(config.uploadDir, { maxAge: '7d', index: false, dotfiles: 'deny' }));
+  }
 
-  app.get('/api/health', async (_req, res) => { await pool.query('SELECT 1'); res.json({ ok: true }); });
+  app.get('/api/health', wrap(async (_req, res) => { await pool.query('SELECT 1'); res.json({ ok: true }); }));
   app.use('/api/auth', authRouter);
   app.use('/api/subscription', subRouter);
   app.use('/api/restaurant', restaurantRouter);
-  app.use('/api/media', mediaRouter);
+  if (process.env.VERCEL) {
+    app.use('/api/media', (_req, res) => res.status(503).json({ error: 'Persistent media storage is not configured.' }));
+  } else {
+    app.use('/api/media', mediaRouter);
+  }
   app.use('/api/catalog', catalogRouter);
   app.use('/api/tables', tablesRouter);
   app.use('/api/orders', ordersRouter);
@@ -77,7 +84,7 @@ export function createApp() {
   return app;
 }
 
-if (process.argv[1] && process.argv[1].endsWith('index.js')) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await migrate();
   createApp().listen(config.port, () => {
     console.log(`QR MENU PRO API listening on http://localhost:${config.port}`);
